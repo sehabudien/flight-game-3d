@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caldera Skies 3D — one island, three legs, one bush plane</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1d4f80; }
+  #game { display: block; width: 100%; height: 100%; }
+  #hud { position: fixed; inset: 0; pointer-events: none; font-family: "Segoe UI", system-ui, sans-serif; color: #fff; }
+  .panel { position: absolute; background: rgba(10, 18, 28, 0.78); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; padding: 8px 12px; }
+  .label { font-size: 10px; letter-spacing: 2px; color: #ffb347; font-weight: 700; }
+  .big { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .sub { font-size: 12px; color: #cfe8f5; }
+  #altBox { top: 12px; left: 12px; min-width: 110px; }
+  #compassBox { top: 12px; left: 50%; transform: translateX(-50%); width: 300px; text-align: center; overflow: hidden; }
+  #compassStrip { position: relative; height: 18px; margin-top: 2px; overflow: hidden; }
+  #compassInner { position: absolute; top: 0; left: 0; white-space: nowrap; font-size: 13px; font-weight: 600; }
+  #compassInner span { display: inline-block; width: 60px; text-align: center; }
+  #speedBox { top: 12px; right: 12px; min-width: 120px; text-align: right; }
+  #thrBar { height: 8px; background: rgba(255,255,255,0.18); border-radius: 4px; margin-top: 5px; overflow: hidden; }
+  #thrFill { height: 100%; width: 65%; background: #ffb347; }
+  #fuelBox { bottom: 12px; left: 12px; width: 170px; }
+  .gauge { height: 10px; background: rgba(255,255,255,0.18); border-radius: 5px; margin: 4px 0 8px; overflow: hidden; }
+  #fuelFill { height: 100%; width: 100%; background: #7fd07f; }
+  #dmgFill { height: 100%; width: 0%; background: #e8542f; }
+  #missionBox { bottom: 12px; right: 12px; min-width: 230px; text-align: right; }
+  #missionBox .obj { font-size: 14px; font-weight: 700; }
+  #missionBox .det { font-size: 12px; color: #cfe8f5; }
+  #scoreLine { font-size: 15px; font-weight: 700; color: #ffb347; }
+  #attitude { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: 104px; height: 104px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(255,255,255,0.35); background: #2f6fb8; }
+  #horizon { position: absolute; left: -60px; top: 52px; width: 224px; height: 120px; background: #6fae5f; transform-origin: 112px 0; }
+  #attitude::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 3px; margin: -1px 0 0 -22px; background: #ffb347; border-radius: 2px; }
+  #warn { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); font-size: 20px; font-weight: 800; color: #ff5a3c; text-shadow: 0 1px 6px rgba(0,0,0,0.6); display: none; }
+  #arrow { position: absolute; left: 50%; top: 44%; font-size: 34px; color: #ffb347; text-shadow: 0 1px 6px rgba(0,0,0,0.7); display: none; transform-origin: center; }
+  #arrowDist { position: absolute; left: 50%; top: calc(44% + 34px); transform: translateX(-50%); font-size: 13px; font-weight: 700; color: #ffb347; text-shadow: 0 1px 4px rgba(0,0,0,0.7); display: none; }
+  #status { position: absolute; bottom: 130px; left: 50%; transform: translateX(-50%); font-size: 14px; color: #e8e8e8; text-shadow: 0 1px 4px rgba(0,0,0,0.7); }
+  #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; background: rgba(10,16,24,0.55); color: #fff; text-align: center; font-family: "Segoe UI", system-ui, sans-serif; }
+  #overlay h1 { font-size: 52px; margin: 0 0 8px; letter-spacing: 2px; }
+  #overlay p { font-size: 19px; color: #ffb347; margin: 0 0 18px; }
+  #overlay .box { background: rgba(12,18,26,0.85); border-radius: 10px; padding: 18px 26px; font-size: 15px; line-height: 1.8; color: #e8e8e8; }
+  #overlay button { margin-top: 22px; font-size: 20px; font-weight: 700; background: #e8542f; color: #fff; border: 0; border-radius: 10px; padding: 13px 34px; cursor: pointer; }
+  #overlay .rows { font-size: 17px; line-height: 1.9; color: #e8e8e8; }
+  #overlay .score { font-size: 30px; font-weight: 800; color: #ffb347; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="panel" id="altBox"><div class="label">ALT</div><div class="big" id="altVal">984 FT</div><div class="sub" id="vsiVal">— 0 FPM</div></div>
+  <div class="panel" id="compassBox"><div class="label" id="hdgVal">000°</div><div id="compassStrip"><div id="compassInner"></div></div></div>
+  <div class="panel" id="speedBox"><div class="label">AIRSPEED</div><div class="big" id="spdVal">121 KT</div><div id="thrBar"><div id="thrFill"></div></div><div class="sub" id="thrVal">THR 65%</div></div>
+  <div class="panel" id="fuelBox"><div class="label">FUEL</div><div class="gauge"><div id="fuelFill"></div></div><div class="label">DAMAGE</div><div class="gauge"><div id="dmgFill"></div></div></div>
+  <div class="panel" id="missionBox"><div class="obj" id="objVal">LEG 1 — RING RUN</div><div class="det" id="detVal">Fly through ring 1 of 5</div><div id="scoreLine">SCORE 0</div></div>
+  <div id="attitude"><div id="horizon"></div></div>
+  <div id="warn">STALL</div>
+  <div id="arrow">➤</div>
+  <div id="arrowDist"></div>
+  <div id="status"></div>
+</div>
+<div id="overlay"></div>
+<script src="vendor/three.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
