@@ -24,6 +24,53 @@ export function mulberry32(seed) {
   };
 }
 
+// --- procedural canvas textures (generated in code — no asset files) ---
+// Soft speckle so ground and sea read as textured, not flat colour.
+function makeNoiseTexture(seed, size, speckAlpha) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, size, size);
+  const rng = mulberry32(seed);
+  for (let i = 0; i < (size * size) / 12; i++) {
+    const g = Math.floor(rng() * 255);
+    ctx.fillStyle = `rgba(${g},${g},${g},${speckAlpha})`;
+    const s = 1 + rng() * 2;
+    ctx.fillRect(rng() * size, rng() * size, s, s);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+// Sea base with faint ripple arcs; the texture scrolls slowly so the water
+// shimmers, and the Phong specular gives a sun glint path.
+function makeSeaTexture(seed) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#2a6ea3';
+  ctx.fillRect(0, 0, 256, 256);
+  const rng = mulberry32(seed);
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 90; i++) {
+    ctx.beginPath();
+    ctx.arc(rng() * 256, rng() * 256, 4 + rng() * 14, rng() * Math.PI, rng() * Math.PI + 1.2 + rng());
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(10,40,70,0.12)';
+  for (let i = 0; i < 40; i++) {
+    ctx.beginPath();
+    ctx.arc(rng() * 256, rng() * 256, 6 + rng() * 18, rng() * Math.PI, rng() * Math.PI + 1 + rng());
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
 function smooth(t) {
   if (t <= 0) return 0;
   if (t >= 1) return 1;
@@ -57,11 +104,27 @@ export function buildWorld() {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xcfe8f5, 3200, 9000);
 
-  // lights: warm sun + cool sky fill
+  // lights: warm sun (casts real shadows) + cool sky fill
   const sun = new THREE.DirectionalLight(0xfff2cc, 1.15);
   sun.position.set(4200, 3800, -5200);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -2600;
+  sun.shadow.camera.right = 2600;
+  sun.shadow.camera.top = 2600;
+  sun.shadow.camera.bottom = -2600;
+  sun.shadow.camera.near = 1000;
+  sun.shadow.camera.far = 14000;
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 3;
   scene.add(sun);
   scene.add(new THREE.HemisphereLight(0x9cc8ee, 0x3d7a44, 0.75));
+
+  // procedural textures for ground and sea
+  const groundTex = makeNoiseTexture(11, 256, 0.05);
+  groundTex.repeat.set(28, 28);
+  const seaTex = makeSeaTexture(23);
+  seaTex.repeat.set(48, 48);
 
   // sky dome: gradient shader, back side, far away
   const skyMat = new THREE.ShaderMaterial({
@@ -85,18 +148,20 @@ export function buildWorld() {
   sunBall.position.set(5200, 3400, -6400);
   scene.add(sunBall);
 
-  // sea: one big plane, glossy blue
+  // sea: one big plane, glossy blue, ripple texture scrolling slowly
   const sea = new THREE.Mesh(
     new THREE.PlaneGeometry(18000, 18000),
-    new THREE.MeshPhongMaterial({ color: 0x2a6ea3, shininess: 90, specular: 0x99ccff }),
+    new THREE.MeshPhongMaterial({ map: seaTex, color: 0xffffff, shininess: 110, specular: 0xaaddff }),
   );
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = 0;
+  sea.receiveShadow = true;
   scene.add(sea);
 
-  // island: displaced plane with vertex colours (sand / grass / rock / snow)
+  // island: displaced plane with vertex colours (sand / grass / rock / snow),
+  // more segments now so the volcano and coastline curve smoothly
   const rng = mulberry32(20261126);
-  const terrainGeo = new THREE.PlaneGeometry(7600, 7600, 120, 120);
+  const terrainGeo = new THREE.PlaneGeometry(7600, 7600, 160, 160);
   terrainGeo.rotateX(-Math.PI / 2);
   terrainGeo.translate(0, 0, -300);
   const pos = terrainGeo.attributes.position;
@@ -127,24 +192,34 @@ export function buildWorld() {
   terrainGeo.computeVertexNormals();
   const terrain = new THREE.Mesh(
     terrainGeo,
-    new THREE.MeshLambertMaterial({ vertexColors: true }),
+    new THREE.MeshLambertMaterial({ vertexColors: true, map: groundTex }),
   );
+  terrain.receiveShadow = true;
   scene.add(terrain);
 
-  // volcano: rock cone + snow cap + drifting smoke
+  // volcano: rock cone + snow cap + dark crater rim + drifting smoke
   const v = WORLD.volcano;
   const cone = new THREE.Mesh(
     new THREE.ConeGeometry(v.r * 0.95, v.h + 60, 24),
     new THREE.MeshLambertMaterial({ color: 0x8a7a6a }),
   );
   cone.position.set(v.x, (v.h + 60) / 2 - 10, v.z);
+  cone.castShadow = true;
   scene.add(cone);
   const cap = new THREE.Mesh(
     new THREE.ConeGeometry(v.r * 0.3, 190, 16),
     new THREE.MeshLambertMaterial({ color: 0xf4f6f8 }),
   );
   cap.position.set(v.x, v.h + 55, v.z);
+  cap.castShadow = true;
   scene.add(cap);
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(v.r * 0.11, 9, 8, 24),
+    new THREE.MeshLambertMaterial({ color: 0x5a4a3c }),
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.set(v.x, v.h + 52, v.z);
+  scene.add(rim);
   const smokeMat = new THREE.MeshLambertMaterial({ color: 0xe6e6e6, transparent: true, opacity: 0.7 });
   const smoke = [];
   for (let i = 0; i < 4; i++) {
@@ -169,6 +244,8 @@ export function buildWorld() {
       new THREE.MeshLambertMaterial({ color: houseColors[i % 4] }),
     );
     body.position.y = hh / 2;
+    body.castShadow = true;
+    body.receiveShadow = true;
     house.add(body);
     const roof = new THREE.Mesh(
       new THREE.ConeGeometry(w * 0.72, w * 0.45, 4),
@@ -176,6 +253,7 @@ export function buildWorld() {
     );
     roof.position.y = hh + w * 0.22;
     roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
     house.add(roof);
     house.position.set(hx, gy, hz);
     scene.add(house);
@@ -189,6 +267,7 @@ export function buildWorld() {
     new THREE.MeshLambertMaterial({ color: 0xf2ede2 }),
   );
   tower.position.set(lh.x, lg + 27, lh.z);
+  tower.castShadow = true;
   scene.add(tower);
   const band = new THREE.Mesh(
     new THREE.CylinderGeometry(7.2, 7.8, 14, 12),
@@ -238,6 +317,7 @@ export function buildWorld() {
   );
   strip.rotation.x = -Math.PI / 2;
   strip.position.set((r.x0 + r.x1) / 2, r.height + 0.5, (r.z0 + r.z1) / 2);
+  strip.receiveShadow = true;
   scene.add(strip);
   const dashMat = new THREE.MeshBasicMaterial({ color: 0xf5d76e });
   for (let i = 0; i < 9; i++) {
@@ -284,6 +364,54 @@ export function buildWorld() {
     clouds.push(cloud);
   }
 
+  // boats: three little boats circling the island, each with a faint wake
+  const boats = [];
+  const boatSpecs = [
+    { r: 2300, a: 0.4, speed: 0.004, hull: 0xffffff },
+    { r: 2600, a: 2.2, speed: -0.003, hull: 0xf2ede2 },
+    { r: 2100, a: 4.0, speed: 0.005, hull: 0xe8b04b },
+  ];
+  for (const spec of boatSpecs) {
+    const boat = new THREE.Group();
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(20, 3, 7), new THREE.MeshLambertMaterial({ color: spec.hull }));
+    hull.position.y = 1.5;
+    boat.add(hull);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 5), new THREE.MeshLambertMaterial({ color: 0xe8542f }));
+    cabin.position.set(-2, 5, 0);
+    boat.add(cabin);
+    const wake = new THREE.Mesh(
+      new THREE.PlaneGeometry(26, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, side: THREE.DoubleSide }),
+    );
+    wake.rotation.x = -Math.PI / 2;
+    wake.position.set(-18, 0.6, 0);
+    boat.add(wake);
+    scene.add(boat);
+    boats.push({ group: boat, ...spec });
+  }
+
+  // birds: five gulls circling the lighthouse, wings flapping
+  const birds = [];
+  const wingMat = new THREE.MeshBasicMaterial({ color: 0x2e3440, side: THREE.DoubleSide });
+  const wgf = new THREE.BoxGeometry(2.2, 0.25, 7);
+  wgf.translate(0, 0, 3.5);
+  const wgb = new THREE.BoxGeometry(2.2, 0.25, 7);
+  wgb.translate(0, 0, -3.5);
+  for (let i = 0; i < 5; i++) {
+    const bird = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3, 0.6, 1.4), wingMat);
+    bird.add(body);
+    const wr = new THREE.Mesh(wgf, wingMat);
+    const wl = new THREE.Mesh(wgb, wingMat);
+    bird.add(wr, wl);
+    scene.add(bird);
+    birds.push({
+      group: bird, wr, wl,
+      r: 60 + rng() * 70, h: 330 + rng() * 90,
+      a: rng() * Math.PI * 2, speed: 0.25 + rng() * 0.15, phase: rng() * 6,
+    });
+  }
+
   // mission rings and checkpoints are added by missions.js; this returns
   // the hooks it needs plus the per-frame world animation.
   return {
@@ -295,6 +423,28 @@ export function buildWorld() {
       for (let i = 0; i < smoke.length; i++) {
         smoke[i].position.y = v.h + 130 + i * 45 + Math.sin(time * 0.7 + i * 1.7) * 8;
         smoke[i].position.x = v.x + 20 + i * 30 + Math.sin(time * 0.4 + i) * 10;
+      }
+      // sea shimmer: the ripple texture drifts slowly
+      seaTex.offset.x = time * 0.004;
+      seaTex.offset.y = time * 0.002;
+      // boats sail their circles around the island
+      for (const b of boats) {
+        const a = b.a + time * b.speed;
+        const bx = Math.cos(a) * b.r;
+        const bz = -300 + Math.sin(a) * b.r * 0.8;
+        b.group.position.set(bx, 0, bz);
+        b.group.rotation.y = Math.atan2(-Math.cos(a) * 0.8, -Math.sin(a)) * Math.sign(b.speed);
+      }
+      // birds circle the lighthouse, wings flapping
+      for (const b of birds) {
+        const a = b.a + time * b.speed;
+        const bx = WORLD.lighthouse.x + Math.cos(a) * b.r;
+        const bz = WORLD.lighthouse.z + Math.sin(a) * b.r;
+        b.group.position.set(bx, b.h + Math.sin(time * 0.9 + b.phase) * 6, bz);
+        b.group.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
+        const flap = Math.sin(time * 6 + b.phase) * 0.55;
+        b.wr.rotation.x = flap;
+        b.wl.rotation.x = -flap;
       }
     },
   };

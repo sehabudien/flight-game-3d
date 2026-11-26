@@ -28,6 +28,11 @@ export function createFlight() {
     crashReason: '',
     landed: false,
     verticalSpeed: 0,
+    // wind: gentle gusts from the north-west, shown on the HUD
+    windX: 0, // m/s east
+    windZ: 0, // m/s south
+    windKt: 0, // knots, for the HUD
+    windFromDeg: 315, // compass direction the wind comes FROM
     // smoothed control positions (so the plane answers, never snaps)
     pitchIn: 0,
     bankIn: 0,
@@ -36,13 +41,34 @@ export function createFlight() {
   };
 }
 
+// Wind at sim time t (deterministic): base 5 m/s from the north-west with a
+// slow gust that never exceeds 7.5 m/s — enough to push the plane sideways
+// and make rings and landings livelier, never enough to be unfair. Shared
+// with the shot presets so the screenshots show the gusts the pilot flies in.
+export function windAt(t) {
+  const gust = Math.sin(t * 0.13) + 0.6 * Math.sin(t * 0.31 + 1.7);
+  const windSpeed = 5 + 2.5 * gust;
+  const windToward = Math.PI * 0.75 + 0.12 * Math.sin(t * 0.07); // toward SE
+  return { speed: windSpeed, toward: windToward };
+}
+
 // input: { pitch: -1..1 (up positive), roll: -1..1 (right positive),
 //          throttleUp, throttleDown, flapsToggle (edge) }
 // terrainHeight: (x, z) => metres. runway: { x0, x1, z0, z1, height }
+// time: accumulated simulation seconds (wind is a function of it, so the
+// flight stays deterministic for a fixed step size).
 // Returns events: [] of { type: 'stall' | 'scrape' | 'crash' | 'landed' | ... }
-export function stepFlight(f, input, dt, terrainHeight, runway) {
+export function stepFlight(f, input, dt, terrainHeight, runway, time) {
   const events = [];
   if (f.crashed || f.landed) return events;
+
+  // --- wind: gentle, readable gusts from the north-west ---
+  const t = time || 0;
+  const { speed: windSpeed, toward: windToward } = windAt(t);
+  f.windX = Math.sin(windToward) * windSpeed;
+  f.windZ = -Math.cos(windToward) * windSpeed;
+  f.windKt = windSpeed * 1.94384;
+  f.windFromDeg = ((windToward + Math.PI) * 180 / Math.PI + 360) % 360;
 
   // --- throttle ---
   if (input.throttleUp) f.throttle = Math.min(1, f.throttle + 0.45 * dt);
@@ -91,6 +117,9 @@ export function stepFlight(f, input, dt, terrainHeight, runway) {
   f.y += climb * dt;
   f.x += Math.sin(f.heading) * f.speed * Math.cos(f.pitch) * dt;
   f.z -= Math.cos(f.heading) * f.speed * Math.cos(f.pitch) * dt;
+  // the wind pushes the plane sideways, gently, whatever it does
+  f.x += f.windX * dt;
+  f.z += f.windZ * dt;
 
   // --- fuel burns with throttle: a full sortie fits in one tank ---
   // (0.22%/s at full throttle: ~450 s of full-power flying, ~700 s at

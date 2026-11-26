@@ -33,6 +33,25 @@ for (const shot of shots) {
   if (bytes > 262144) throw new Error(`screenshot ${shot} is ${bytes} bytes, over the 256 KiB cap`);
 }
 
+// Authored validation (HD polish revision): the revision must actually
+// contain the features it claims — wind gusts, golden bonus rings, the
+// landing smoothness rating, the how-to-fly panel, and the HD render path
+// (ACES tone mapping + PCFSoft shadows) — or the gate refuses it outright.
+const flightSrc = readFileSync(join(gameDir, 'src', 'flight.js'), 'utf8');
+const missionSrc = readFileSync(join(gameDir, 'src', 'missions.js'), 'utf8');
+const mainSrc = readFileSync(join(gameDir, 'src', 'main.js'), 'utf8');
+const need = [
+  [flightSrc, 'windAt', 'flight.js must compute the NW wind gusts'],
+  [missionSrc, 'BONUS_RINGS', 'missions.js must define the golden bonus rings'],
+  [missionSrc, 'landingRating', 'missions.js must rate landing smoothness'],
+  [mainSrc, 'HOW TO FLY', 'main.js must carry the how-to-fly panel'],
+  [mainSrc, 'ACESFilmicToneMapping', 'main.js must use ACES filmic tone mapping'],
+  [mainSrc, 'PCFSoftShadowMap', 'main.js must use PCFSoft shadows'],
+];
+for (const [src, token, msg] of need) {
+  if (!src.includes(token)) throw new Error(msg);
+}
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });

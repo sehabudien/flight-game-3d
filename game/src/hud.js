@@ -41,6 +41,13 @@ export function drawHUD(flight, mission, target, time) {
   $('spdVal').textContent = `${Math.round(knots(flight.speed))} KT`;
   $('thrFill').style.width = `${Math.round(flight.throttle * 100)}%`;
   $('thrVal').textContent = `THR ${Math.round(flight.throttle * 100)}%${flight.flaps ? '  •  FLAPS' : ''}`;
+  // wind: compass direction it comes FROM + speed in knots
+  const windEl = $('windVal');
+  if (windEl) {
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const from = flight.windFromDeg || 315;
+    windEl.textContent = `WIND FROM ${dirs[Math.round(from / 45) % 8]} ${Math.round(flight.windKt || 0)} KT`;
+  }
   const fuelFill = $('fuelFill');
   fuelFill.style.width = `${Math.round(flight.fuel)}%`;
   fuelFill.style.background = flight.fuel < 25 ? '#e8542f' : '#7fd07f';

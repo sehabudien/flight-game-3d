@@ -62,8 +62,12 @@ export function buildAircraft() {
   stab.position.set(0, 0.9, 8.8);
   plane.add(stab);
 
-  // propeller: hub + two blades, spins around the nose axis
+  // propeller: spinner cone + hub + two blades, spins around the nose axis
   const prop = new THREE.Group();
+  const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.8, 10), orange);
+  spinner.rotation.x = -Math.PI / 2;
+  spinner.position.z = -0.6;
+  prop.add(spinner);
   const hub = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 8), dark);
   prop.add(hub);
   const bladeMat = new THREE.MeshLambertMaterial({ color: 0x22242a });
@@ -106,6 +110,37 @@ export function buildAircraft() {
     wheel.position.set(sx * 1.6, -3.6, -1.5);
     plane.add(wheel);
   }
+
+  // "CALDERA AIR" titles on both sides of the fuselage (canvas decal)
+  const decalCanvas = document.createElement('canvas');
+  decalCanvas.width = 512;
+  decalCanvas.height = 64;
+  const dctx = decalCanvas.getContext('2d');
+  dctx.font = 'bold 44px sans-serif';
+  dctx.textAlign = 'center';
+  dctx.textBaseline = 'middle';
+  dctx.fillStyle = '#e8542f';
+  dctx.fillText('CALDERA AIR', 256, 32);
+  const decalTex = new THREE.CanvasTexture(decalCanvas);
+  for (const sx of [-1, 1]) {
+    const decal = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 1),
+      new THREE.MeshBasicMaterial({ map: decalTex, transparent: true, side: THREE.DoubleSide }),
+    );
+    decal.position.set(sx * 2.16, 0.9, -1.2);
+    decal.rotation.y = sx * Math.PI / 2;
+    plane.add(decal);
+  }
+
+  // panel lines: thin dark seams across the fuselage and wing roots
+  for (const pz of [-4.2, 0.4, 4.6]) {
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(4.32, 0.12, 0.12), dark);
+    seam.position.set(0, 0.6, pz);
+    plane.add(seam);
+  }
+
+  // every mesh casts a real shadow onto the land and sea below
+  plane.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 
   return { group: plane, prop };
 }

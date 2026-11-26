@@ -35,6 +35,7 @@
   #arrow { position: absolute; left: 50%; top: 44%; font-size: 34px; color: #ffb347; text-shadow: 0 1px 6px rgba(0,0,0,0.7); display: none; transform-origin: center; }
   #arrowDist { position: absolute; left: 50%; top: calc(44% + 34px); transform: translateX(-50%); font-size: 13px; font-weight: 700; color: #ffb347; text-shadow: 0 1px 4px rgba(0,0,0,0.7); display: none; }
   #status { position: absolute; bottom: 130px; left: 50%; transform: translateX(-50%); font-size: 14px; color: #e8e8e8; text-shadow: 0 1px 4px rgba(0,0,0,0.7); }
+  #tip { position: absolute; top: 118px; left: 50%; transform: translateX(-50%); font-size: 14px; font-weight: 600; color: #ffe1a8; background: rgba(10,18,28,0.6); border-radius: 6px; padding: 6px 12px; text-shadow: 0 1px 4px rgba(0,0,0,0.7); display: none; white-space: nowrap; }
   #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; background: rgba(10,16,24,0.55); color: #fff; text-align: center; font-family: "Segoe UI", system-ui, sans-serif; }
   #overlay h1 { font-size: 52px; margin: 0 0 8px; letter-spacing: 2px; }
   #overlay p { font-size: 19px; color: #ffb347; margin: 0 0 18px; }
@@ -48,12 +49,13 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <div class="panel" id="altBox"><div class="label">ALT</div><div class="big" id="altVal">984 FT</div><div class="sub" id="vsiVal">— 0 FPM</div></div>
-  <div class="panel" id="compassBox"><div class="label" id="hdgVal">000°</div><div id="compassStrip"><div id="compassInner"></div></div></div>
+  <div class="panel" id="compassBox"><div class="label" id="hdgVal">000°</div><div id="compassStrip"><div id="compassInner"></div></div><div class="sub" id="windVal">WIND —</div></div>
   <div class="panel" id="speedBox"><div class="label">AIRSPEED</div><div class="big" id="spdVal">121 KT</div><div id="thrBar"><div id="thrFill"></div></div><div class="sub" id="thrVal">THR 65%</div></div>
   <div class="panel" id="fuelBox"><div class="label">FUEL</div><div class="gauge"><div id="fuelFill"></div></div><div class="label">DAMAGE</div><div class="gauge"><div id="dmgFill"></div></div></div>
   <div class="panel" id="missionBox"><div class="obj" id="objVal">LEG 1 — RING RUN</div><div class="det" id="detVal">Fly through ring 1 of 5</div><div id="scoreLine">SCORE 0</div></div>
   <div id="attitude"><div id="horizon"></div></div>
   <div id="warn">STALL</div>
+  <div id="tip"></div>
   <div id="arrow">➤</div>
   <div id="arrowDist"></div>
   <div id="status"></div>

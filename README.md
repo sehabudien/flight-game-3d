@@ -19,13 +19,15 @@ node serve.ts
 
 1. **Ring run** — fly through 5 glowing rings in order (the next one is gold, with an off-screen arrow and distance).
 2. **Island tour** — visit 3 checkpoints: the lighthouse, the volcano rim, the town.
-3. **Landing** — put it down on the marked strip on the south shore. Slow and centred scores a bonus; too fast, too hard, or off the strip ends the sortie.
+3. **Landing** — put it down on the marked strip on the south shore. Slow and centred scores a bonus; too fast, too hard, or off the strip ends the sortie. Every landing gets a smoothness rating — PERFECT, GOOD or HARD — from its sink rate and centreline alignment.
+
+**Wind** — gentle gusts from the north-west push the plane sideways; the HUD shows where the wind comes from and how strong it is, so rings and landings stay lively. **Golden bonus rings (+150 each)** hide off the main path: one low over the eastern sea, one in the volcano's smoke — a risk/reward detour for skilled pilots.
 
 **Controls:** ↑/↓ or W/S pitch, ←/→ or A/D bank and turn, Shift/Ctrl throttle, Space flaps, R restart, P pause, C cockpit view, mouse for menus.
 
-**The plane:** "CALDERA AIR" — an orange-and-white high-wing bush plane with a spinning propeller and nav lights. Fuel drains with throttle (one tank fits one sortie; landing refuels), damage comes from hard landings and scrapes, and below minimum speed the stall warning flashes. Crash reasons are readable: TERRAIN STRIKE, DITCHED IN THE SEA, TOO FAST TO LAND, HARD LANDING, OUT OF FUEL, AIRFRAME FAILURE.
+**The plane:** "CALDERA AIR" — an orange-and-white high-wing bush plane with a spinning propeller, nav lights, a titled fuselage and a real shadow. Fuel drains with throttle (one tank fits one sortie; landing refuels), damage comes from hard landings and scrapes, and below minimum speed the stall warning flashes. Crash reasons are readable: TERRAIN STRIKE, DITCHED IN THE SEA, TOO FAST TO LAND, HARD LANDING, OUT OF FUEL, AIRFRAME FAILURE.
 
-**The world:** Caldera Peak with its snow cap and smoke, a beach, a town, a striped lighthouse, palm groves, a two-tone sea with gentle waves, sky, sun and clouds — all built from three.js primitives and procedural geometry. No asset files, no network requests while playing; sounds are WebAudio blips only (engine hum, ring chime, landing thud).
+**The world (HD):** Caldera Peak with its snow cap, crater rim and smoke, a beach, a town, a striped lighthouse, palm groves, boats sailing the sea and gulls circling the lighthouse, a two-tone sea with a shimmering sun glint, sky, sun and clouds — all built from three.js primitives and procedural geometry, with real shadows (PCFSoft), ACES tone mapping and canvas-generated textures. No asset files, no network requests while playing; sounds are WebAudio blips only (engine hum, ring chime, landing thud).
 
 ## Tech
 
@@ -35,7 +37,7 @@ node serve.ts
 
 ## Verification
 
-A headless autopilot play-test (fixed 1/30 s steps, driving the real flight model) flies a full sortie end to end: all 5 rings, all 3 checkpoints, and a landing on the strip — **score 1274, damage 0%, touchdown at 39 m/s, 325.4 s**. Screenshots in `screenshots/` are real puppeteer renders of the game's own code (cover first: `1-fly.jpg`).
+A headless autopilot play-test (fixed 1/30 s steps, driving the real flight model) flies a full sortie end to end: all 5 rings, all 3 checkpoints, and a landing on the strip — **score 1278 (1050 mission + 228 landing bonus), damage 0%, landing rated HARD, 288.9 s**. Screenshots in `screenshots/` are real renders of the game's own code (cover first: `1-fly.jpg`).
 
 ## License
 

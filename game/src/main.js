@@ -3,12 +3,12 @@
 // the mouse works the menus. Shot presets (?shot=...) freeze the world so
 // screenshots are reproducible: same seed, same frame, every time.
 
-import { createFlight, stepFlight, scrapeCheck, resetFlight } from './flight.js';
+import { createFlight, stepFlight, scrapeCheck, resetFlight, windAt } from './flight.js';
 import { buildWorld, createCamera, updateCamera, terrainHeight, WORLD } from './world.js';
 import { buildAircraft, poseAircraft, spinPropeller } from './aircraft.js';
 import {
   createMission, stepMission, scoreLanding, buildMissionMeshes,
-  updateMissionMeshes, targetOnScreen,
+  updateMissionMeshes, targetOnScreen, RINGS, CHECKPOINTS, BONUS_RINGS,
 } from './missions.js';
 import { drawHUD, setStatus } from './hud.js';
 import {
@@ -25,9 +25,14 @@ const MANUAL = params.has('manual'); // headless play-test: the driver steps the
 const SEED = Number(params.get('seed') || 1);
 void SEED;
 
-// --- three.js renderer ---
+// --- three.js renderer: HD look — ACES filmic tone mapping, sRGB output,
+// PCFSoft shadows, and up to 2x pixel ratio for sharp edges.
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
 function resize() {
@@ -52,6 +57,9 @@ const mission = createMission();
 let state = 'start'; // start | fly | pause | crash | done
 let cockpit = false;
 let time = 0;
+let simTime = 0; // simulation seconds: drives the wind, so a fixed-step
+// play-test stays deterministic whatever the real clock does
+let sortieTime = 0; // seconds since this sortie started (for the tip line)
 let lastTs = 0;
 let stallBeepAt = 0;
 let framesRendered = 0;
@@ -99,6 +107,8 @@ function readKeys() {
 function startSortie() {
   resetFlight(flight, { x: 0, y: 300, z: 2600, heading: 0 });
   Object.assign(mission, createMission());
+  simTime = 0;
+  sortieTime = 0;
   state = 'fly';
   overlay.style.display = 'none';
   setStatus('Flying. Leg 1: ring run.');
@@ -116,6 +126,9 @@ function handleEvents(events) {
     } else if (ev.type === 'checkpoint') {
       checkpointChime();
       setStatus(`${ev.name} checkpoint! +150`);
+    } else if (ev.type === 'bonus-ring') {
+      ringChime();
+      setStatus(`Golden bonus ring — ${ev.name}! +${ev.gain}`);
     } else if (ev.type === 'stall') {
       warnBeep();
     } else if (ev.type === 'fuel-empty') {
@@ -129,7 +142,7 @@ function handleEvents(events) {
       const bonus = scoreLanding(mission, flight);
       landingFanfare();
       state = 'done';
-      setStatus(`Landed! Bonus +${bonus}. Score ${mission.score}.`);
+      setStatus(`Landed — ${mission.landingRating}! Bonus +${bonus}. Score ${mission.score}.`);
       showResults();
     } else if (ev.type === 'crash') {
       crashThud();
@@ -147,7 +160,9 @@ function step(dt) {
     flight.flaps = !flight.flaps;
     input.flapsEdge = false;
   }
-  const events = stepFlight(flight, input, dt, terrainHeight, WORLD.runway);
+  simTime += dt;
+  sortieTime += dt;
+  const events = stepFlight(flight, input, dt, terrainHeight, WORLD.runway, simTime);
   const scrape = scrapeCheck(flight, terrainHeight, dt, WORLD.runway);
   if (scrape) events.push(scrape);
   events.push(...stepMission(mission, flight, dt));
@@ -170,6 +185,14 @@ function render() {
   updateMissionMeshes(missionMeshes, mission, SHOT ? 0 : time);
   world.update(SHOT ? 0 : time);
   renderer.render(world.scene, camera);
+  // one-line tip for the first 10 seconds of a sortie (never in shots)
+  const tip = document.getElementById('tip');
+  if (!SHOT && state === 'fly' && sortieTime < 10) {
+    tip.style.display = 'block';
+    tip.textContent = 'Tip: follow the golden ring — the arrow points the way. Wind pushes you sideways; watch the WIND readout.';
+  } else {
+    tip.style.display = 'none';
+  }
   if (state !== 'start') {
     const target = targetOnScreen(mission, flight, camera, canvas.clientWidth, canvas.clientHeight);
     drawHUD(flight, mission, target, SHOT ? 0 : time);
@@ -182,12 +205,15 @@ function showStart() {
   overlay.innerHTML = `
     <h1>CALDERA SKIES 3D</h1>
     <p>One island. Three legs. One bush plane. Land it.</p>
-    <div class="box">
-      ↑ / ↓ or W / S — pitch up and down<br>
-      ← / → or A / D — bank and turn<br>
-      SHIFT / CTRL — throttle up / down &nbsp; SPACE — flaps<br>
-      Leg 1: fly the 5 rings &nbsp;•&nbsp; Leg 2: tour the island &nbsp;•&nbsp; Leg 3: land on the strip<br>
-      Watch your fuel. Mind the volcano. Land slow.
+    <div class="box" style="text-align:left;max-width:640px">
+      <b style="color:#ffb347">HOW TO FLY — one sortie, three legs</b><br>
+      <b>1 · Ring run</b> — fly the 5 gold rings in order; the arrow points the way.<br>
+      <b>2 · Island tour</b> — lighthouse, volcano rim, town.<br>
+      <b>3 · Landing</b> — slow, centred, flaps out. Smoothness is rated PERFECT / GOOD / HARD.<br>
+      <b>Wind</b> — gusts push you sideways; watch the WIND readout under the compass.<br>
+      <b>Golden bonus rings (+150 each)</b> — one low over the eastern sea, one in the volcano smoke. Risky, but worth it.<br>
+      <b>Fuel</b> — one tank fits one sortie; landing refuels. Stall below minimum speed.<br>
+      <b>Controls</b> — ↑/↓ or W/S pitch · ←/→ or A/D bank · SHIFT/CTRL throttle · SPACE flaps
     </div>
     <button id="takeoffBtn">TAKE OFF ▶</button>
     <p style="font-size:13px;color:#cfe8f5">or press Enter — C toggles cockpit view, P pauses</p>`;
@@ -210,7 +236,8 @@ function showResults() {
     <div class="rows">
       Rings cleared: ${mission.ringsHit} of 5<br>
       Checkpoints: ${mission.checkpointsHit} of 3<br>
-      Landing bonus: +${mission.landingBonus}<br>
+      Golden bonus rings: ${mission.bonusHit} of 2<br>
+      Landing: ${mission.landingRating} (+${mission.landingBonus})<br>
       Fuel left: ${Math.round(flight.fuel)}% &nbsp; Damage: ${Math.round(flight.damage)}%
     </div>
     <p style="font-size:15px;color:#cfe8f5">Press R or click to fly another sortie</p>`;
@@ -221,7 +248,10 @@ function frame(ts) {
   lastTs = ts;
   if (!SHOT) time += dt;
   if (!SHOT && !MANUAL) step(dt);
-  render();
+  // In manual (headless play-test) mode the driver steps the sim itself and
+  // never needs a rendered frame: skipping the software-GL render here keeps
+  // a full sortie fast. __game.step() still renders when asked.
+  if (!MANUAL) render();
   framesRendered++;
   if (SHOT && !shotReady && framesRendered >= 5) {
     shotReady = true;
@@ -260,6 +290,12 @@ function applyShot() {
     mission.detail = 'Runway 600 m — land slow, flaps help';
     state = 'fly';
   }
+  // The wind is computed in stepFlight, which never runs in shot mode —
+  // seed the HUD values from the same formula so the screenshots show the
+  // gusts the pilot actually flies in (a mid-sortie gust, t = 120 s).
+  const w = windAt(120);
+  flight.windKt = w.speed * 1.94384;
+  flight.windFromDeg = ((w.toward + Math.PI) * 180 / Math.PI + 360) % 360;
   // settle the camera on the preset before the first frame
   for (let i = 0; i < 40; i++) updateCamera(camera, flight, 1 / 30, cockpit);
   window.__shotReady = false;
@@ -270,9 +306,12 @@ if (state === 'start') showStart();
 // --- debug hook for headless play-testing (never used by the game itself) ---
 window.__game = {
   get state() { return state; },
-  flight, mission, input,
+  get simTime() { return simTime; },
+  flight, mission, input, terrainHeight,
+  targets: { rings: RINGS, checkpoints: CHECKPOINTS, bonus: BONUS_RINGS },
   startSortie, restart,
   setKeys(k) { Object.assign(keys, k); },
+  toggleFlaps() { input.flapsEdge = true; },
   step(dt, noRender) { step(dt); if (!noRender) render(); },
 };
 
